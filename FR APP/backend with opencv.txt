@@ -1,0 +1,266 @@
+from flask import Flask, request, jsonify
+import sqlite3
+import cv2
+import numpy as np
+import face_recognition
+import os
+from flask_cors import CORS
+import mysql.connector
+
+
+
+app = Flask(__name__)
+CORS(app)
+
+
+#DB_NAME = 'attendance.db'
+UPLOAD_FOLDER = "uploads"
+
+if not os.path.exists(UPLOAD_FOLDER):
+   os.makedirs(UPLOAD_FOLDER)
+
+DB_CONFIG = {
+   "host":"localhost",
+   "user":"root",
+   "password":"",
+   "database":"face_attendance"
+
+}
+def get_db_connection():
+    conn = mysql.connector.connect(**DB_CONFIG)
+    return conn
+
+@app.route('/')
+def home():
+    return "Face Recognition Attendance Backend Running"
+
+@app.route('/init_db')
+def init_db():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""CREATE TABLE IF NOT EXISTS user(
+                   id INT AUTO_INCREMENT PRIMARY KEY, 
+                   student_id TEXT,
+                   name TEXT,
+                   face_encoding LONGBLOB)""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS attendance(
+                   id INT AUTO_INCREMENT PRIMARY KEY,
+                   user_id INTEGER,
+                   date TEXT,
+                   time TEXT)""")
+    
+    conn.commit()
+    conn.close()
+
+    return "Database Initialized Succcessfully"
+
+@app.route('/register', methods=['POST'])
+def register_face():
+    try:
+        student_id = request.form['student_id']
+        name = request.form['name']
+        file = request.files['image']
+
+        image_path = os.path.join(UPLOAD_FOLDER,file.filename)
+        file.save(image_path)
+
+        image = face_recognition.load_image_file(image_path)
+        face_location = face_recognition.face_locations(image)
+
+        if len(face_location) !=1:
+            return jsonify({"status": "eroor", "message":"please upload an image with exactky one d=face"})
+        
+        encoding = face_recognition.face_encodings(image)[0]
+
+        conn = get_db_connection()
+        cursor = conn.cursor()
+
+        cursor.execute("INSERT INTO user(student_id,name,face_encoding)"
+        "VALUES (%s,%s,%s)",
+        (student_id,name,encoding.tobytes()))
+
+        conn.commit()
+        conn.close()
+
+        return jsonify({"status": "Success", "message":"Face Register Successfully"})
+    except Exception as e:
+        return jsonify({"status":"error","message": str(e)})
+    
+
+
+
+
+@app.route('/add_test_user')
+def add_test_user():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("INSERT INTO user(student_id,name) VALUES(%s,%s)",
+                   ("IT2025_001","Test User"))
+    
+    conn.commit()
+    conn.close()
+
+    return "Test User Added"
+
+@app.route('/view_users')
+def view_users():
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+
+    cursor.execute("SELECT * FROM user")
+    users = cursor.fetchall()
+
+    result = ""
+    for user in users:
+        result += f"{user['id']} - {user['student_id']} - {user['name']}<br>"
+
+    conn.close()
+    return result
+
+
+@app.route('/recognize', methods=['POST'])
+def regonize_face():
+   try:
+        file = request.files['image']
+        image_path = os.path.join(UPLOAD_FOLDER,file.filename)
+        file.save(image_path)
+        
+        image = face_recognition.load_image_file(image_path)
+        face_location = face_recognition.face_locations(image)
+
+        if len(face_location) !=1:
+          return jsonify({"status":"error", "message":"please upload exactly one face"})
+    
+        face_encoding = face_recognition.face_encodings(image)[0]
+
+        #loding all users part
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT id,name,face_encoding FROM user")
+        users = cursor.fetchall()
+
+        names = []
+        encodings = []
+        ids = []
+
+        for user in users:
+         if user['face_encoding'] is not None:
+             ids.append(user['id'])
+             names.append(user['name'])
+             encodings.append(np.frombuffer(user['face_encoding'], dtype=np.float64))
+
+       #this code for compare faces
+        if len(encodings) == 0:
+          return jsonify({"status":"error","message":"No registerd faces found"})
+
+        matches = face_recognition.compare_faces(encodings, face_encoding)
+        face_distances = face_recognition.face_distance(encodings, face_encoding)
+
+        if True in matches:
+         best_match_index = np.argmin(face_distances)
+         user_id = ids[best_match_index]
+         name = names[best_match_index]
+
+        #this code for marking attendance
+         
+
+         from datetime import datetime
+         now = datetime.now()
+         today = now.date().isoformat()
+
+         cursor.execute("SELECT * FROM attendance WHERE user_id = %s AND date = %s",
+                        (user_id, today))
+         existing = cursor.fetchall()
+
+         if existing:
+            conn.close()
+            return jsonify({"status": "error", "message":"Attendance Already Marked for today", "name":name})
+
+         
+         cursor.execute("INSERT INTO attendance (user_id, date, time) VALUES (%s,%s,%s)",
+                         (user_id, now.date().isoformat(), now.strftime("%H:%M:%S")))
+
+         conn.commit()
+         conn.close()
+
+         return jsonify({"status":"Successs", "message":"Attendance Marked","name":name})
+        else:
+            conn.close()
+        return jsonify({"status":"error","message":"Face Not Recognized"})
+   except Exception as e:
+      return jsonify({"status":"error","message":str(e)})
+   
+
+
+    
+@app.route('/view_attendance')
+def view_attedance():
+   conn = get_db_connection()
+   cursor = conn.cursor()
+
+   cursor.execute(""" SELECT attendance.id,user.student_id,user.name,attendance.date,attendance.time 
+                  FROM attendance JOIN user ON attendance.user_id = user.id ORDER BY 
+                  attendance.date DESC, attendance.time DESC""")
+   record = cursor.fetchall()
+   conn.close()
+
+   result = []
+   for row in record:
+      result.append({"stdent_id": row["student_id"],
+                     "name":row['name'],
+                     "date":row['date'],
+                     "time":row['time']})
+   return jsonify(result)
+                    
+
+@app.route('/attendance_by_date/<date>')
+def attendance_by_date(date):
+   conn = get_db_connection()
+   cursor = conn.cursor()
+
+   cursor.execute("""
+                  SELECT user.student_id, user.name, attendance.time
+                  FROM attendance
+                  JOIN user ON attendance.user_id = user.id
+                  WHERE attendance.date = %s
+                  """, (date,))
+   rows = cursor.fetchall()
+   conn.close()
+
+   return jsonify([dict(row) for row in rows])
+
+@app.route('/attendance_by_month/<year>/<month>')
+def attendance_by_month(year,month):
+   conn = get_db_connection()
+   cursor = conn.cursor(dictionary=True)
+   cursor.execute("""
+                   SELECT user.student_id, user.name, attendance.date, attendance.time
+                   FROM attendance JOIN user ON attendance.user_id = user.id
+                    WHERE YEAR(attendance.date)=%s AND MONTH(attendance.date)=%s
+                    ORDER BY attendance.date ASC, attendance.time ASC  """, (year, month))
+   
+   record = cursor.fetchall()
+   conn.close()
+
+   return jsonify(record)
+
+
+@app.route('/attendance_by_year/<year>')
+def attendance_by_year(year):
+    conn = get_db_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(""" SELECT user.student_id, user.name, attendance.date, attendance.time
+                    FROM attendance JOIN user ON attendance.user_id = user.id 
+                    WHERE YEAR(attendance.date)=%s ORDER BY attendance.date ASC, 
+                    attendance.time ASC """, (year,))
+    
+    recods = cursor.fetchall()
+    conn.close()
+
+    return jsonify(recods)
+
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=True)
