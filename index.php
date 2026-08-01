@@ -95,18 +95,9 @@
             <div class="row g-4 justify-content-center">
 
                 <div class="col-md-4 col-sm-6">
-                    <a href="employee/login.php" class="card-portal">
+                    <a href="auth/login.php" class="card-portal">
                         <span class="icon-box">👤</span>
                         <h5>Employee Login</h5>
-                    </a>
-                </div>
-
-                
-
-                <div class="col-md-4 col-sm-6">
-                    <a href="admin/login.php" class="card-portal">
-                        <span class="icon-box">🛠️</span>
-                        <h5>Admin Portal</h5>
                     </a>
                 </div>
 

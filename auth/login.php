@@ -19,6 +19,7 @@ if (isset($_POST['login'])) {
                 $_SESSION['user_id'] = $user['id'];
                 $_SESSION['name']    = $user['name'];
                 $_SESSION['role']    = $user['role'];
+                $_SESSION['employee_code'] = $user['employee_code']; 
 
                 header("Location: ../employee/dashboard.php");
                 exit();

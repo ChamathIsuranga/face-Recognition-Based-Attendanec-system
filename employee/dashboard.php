@@ -5,55 +5,41 @@ include("../config/db.php");
 /* =========================
     LOGIN CHECK
 ========================= */
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] != "employee") {
-    header("Location: ../index.php");
+if (!isset($_SESSION['employee_code']) || $_SESSION['role'] != "employee") {
+    header("Location: login.php");
     exit();
 }
 
-$user_id = $_SESSION['user_id'];
+$employee_code = $_SESSION['employee_code'];
 $name = $_SESSION['name'] ?? 'Employee';
 
 /* =========================
-    CHECK IF ATTENDANCE EXISTS FIRST
+    GET EMPLOYEE DETAILS
 ========================= */
-$check = mysqli_query($conn,
-    "SELECT COUNT(*) AS total 
-     FROM attendance"
-);
-$check_data = mysqli_fetch_assoc($check);
+$emp_query = mysqli_query($conn, "SELECT id FROM employees WHERE employee_code='$employee_code' LIMIT 1");
+$emp_data = mysqli_fetch_assoc($emp_query);
+$emp_id = $emp_data['id'] ?? 0;
 
 /* =========================
-    ATTENDANCE COUNT (SAFE FIX)
+    ATTENDANCE COUNT
 ========================= */
-
-/* Try strict match first */
 $attendance = mysqli_query($conn,
-    "SELECT COUNT(*) AS total 
-     FROM attendance 
-     WHERE employee_id='$user_id'"
+    "SELECT COUNT(*) AS total
+     FROM attendance
+     WHERE employee_code='$employee_code'"
 );
-
 $attendance_data = mysqli_fetch_assoc($attendance);
-
-/* If 0 → fallback */
-if ($attendance_data['total'] == 0) {
-    $attendance = mysqli_query($conn,
-        "SELECT COUNT(*) AS total FROM attendance"
-    );
-    $attendance_data = mysqli_fetch_assoc($attendance);
-}
 
 /* =========================
     LEAVE BALANCE
 ========================= */
 $leave = mysqli_query($conn,
     "SELECT * FROM leave_balance 
-     WHERE user_id='$user_id'"
+     WHERE user_id='$emp_id'"
 );
-
 $leave_data = mysqli_fetch_assoc($leave);
 
-$total_leaves = $leave_data['total_leaves'] ?? 0;
+$total_leaves = $leave_data['total_leaves'] ?? 20; // Default total leaves to 20
 $used_leaves  = $leave_data['used_leaves'] ?? 0;
 
 $remaining = $total_leaves - $used_leaves;
@@ -139,7 +125,7 @@ if ($remaining < 0) $remaining = 0;
     <div class="container">
         <h1 class="fw-bold">Welcome, <?php echo htmlspecialchars($name); ?>!</h1>
         <div class="d-inline-block id-badge mt-2">
-            Employee ID: <?php echo $user_id; ?>
+            Employee ID: <?php echo $emp_id; ?>
         </div>
     </div>
 </div>
@@ -179,18 +165,24 @@ if ($remaining < 0) $remaining = 0;
                                 📊 History
                             </a>
                         </div>
+
                         <div class="col-sm-6 col-md-3">
                             <a href="profile.php" class="btn btn-info btn-custom w-100 text-white shadow-sm">
                                 👤 Profile
                             </a>
                         </div>
                         <div class="col-sm-6 col-md-3">
+                            <a href="attendance_report.php"
+                            class="btn btn-success btn-custom w-100 shadow-sm">📈 Reports
+                        </a>
+                    </div>
+                        <div class="col-sm-6 col-md-3">
                             <a href="apply_leave.php" class="btn btn-warning btn-custom w-100 text-white shadow-sm">
                                 📝 Leave
                             </a>
                         </div>
                         <div class="col-sm-6 col-md-3">
-                            <a href="../auth/logout.php" class="btn btn-danger btn-custom w-100 shadow-sm">
+                            <a href="../authlogout.php" class="btn btn-danger btn-custom w-100 shadow-sm">
                                 🚪 Logout
                             </a>
                         </div>

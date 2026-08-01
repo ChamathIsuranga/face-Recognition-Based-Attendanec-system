@@ -2,9 +2,9 @@
 session_start();
 include("../config/db.php");
 
-// Security: Check if admin
-if (!isset($_SESSION['role']) || $_SESSION['role'] != "admin") {
-    die("<div style='color:white; background:red; padding:20px; text-align:center;'>Access Denied: Admin Privileges Required.</div>");
+// Security: Check if admin or supervisor
+if (!isset($_SESSION['role']) || ($_SESSION['role'] != "admin" && $_SESSION['role'] != "supervisor")) {
+    die("<div style='color:white; background:red; padding:20px; text-align:center;'>Access Denied: Admin or Supervisor Privileges Required.</div>");
 }
 
 $message = "";
@@ -21,38 +21,41 @@ if (isset($_POST['add'])) {
     $phone      = mysqli_real_escape_string($conn, $_POST['phone']);
     $password   = password_hash($_POST['password'], PASSWORD_DEFAULT);
     $role       = mysqli_real_escape_string($conn, $_POST['role']);
+    $responsible_admin_id = mysqli_real_escape_string($conn, $_POST['responsible_admin_id']);
 
     // Check duplicates
     $check = mysqli_query($conn, "SELECT id FROM employees WHERE email='$email' OR employee_code='$emp_code' LIMIT 1");
 
     // Get department name from ID
     $deptResult = mysqli_query($conn, "SELECT department_name FROM departments WHERE id='$dept_id'");
-
-if ($deptResult && mysqli_num_rows($deptResult) > 0) {
-    $deptRow = mysqli_fetch_assoc($deptResult);
-    $dept_name = $deptRow['name'];
-} else {
-    $dept_name = "Unknown";
-}
+    if ($deptResult && mysqli_num_rows($deptResult) > 0) {
+        $deptRow = mysqli_fetch_assoc($deptResult);
+        $dept_name = $deptRow['department_name'];
+    } else {
+        $dept_name = "Unknown";
+    }
 
     if (mysqli_num_rows($check) > 0) {
         $message = "Error: Employee or Email already exists!";
         $statusClass = "alert-danger";
     } else {
-
         // 1️⃣ Insert into employees (NO role here)
         $empQuery = "INSERT INTO employees 
-        (employee_code, name, department_id, designation, email, phone) 
+        (employee_code, name, department_id, designation, email, phone, responsible_admin_id) 
         VALUES 
-        ('$emp_code', '$name', '$dept_id', '$designation', '$email', '$phone')";
+        ('$emp_code', '$name', '$dept_id', '$designation', '$email', '$phone', " . (empty($responsible_admin_id) ? "NULL" : "'$responsible_admin_id'") . ")";
 
         if (mysqli_query($conn, $empQuery)) {
+            $emp_id = mysqli_insert_id($conn);
+
+            // Initialize leave balance (20 total, 0 used)
+            mysqli_query($conn, "INSERT INTO leave_balance (user_id, total_leaves, used_leaves) VALUES ('$emp_id', 20, 0)");
 
             // 2️⃣ Insert into users (WITH password & role)
             $userQuery = "INSERT INTO users 
-            (name, email, password, role, phone, department) 
+            (employee_code, name, email, password, role, phone, department) 
             VALUES 
-            ('$name', '$email', '$password', '$role', '$phone', '$dept_name')";
+            ('$emp_code', '$name', '$email', '$password', '$role', '$phone', '$dept_name')";
 
             if (mysqli_query($conn, $userQuery)) {
                 $message = "Employee '$name' added successfully!";
@@ -191,6 +194,19 @@ if ($deptResult && mysqli_num_rows($deptResult) > 0) {
                                     <option value="employee">Regular Employee</option>
                                     <option value="manager">Department Manager</option>
                                     <option value="admin">System Administrator</option>
+                                    <option value="supervisor">Supervisor</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-4">
+                                <label class="form-label">Supervisor</label>
+                                <select name="responsible_admin_id" class="form-select" required>
+                                    <option value="">Select Supervisor</option>
+                                    <?php
+                                    $admins_res = mysqli_query($conn, "SELECT id, name, role FROM users WHERE role IN ('supervisor', 'admin')");
+                                    while ($adm = mysqli_fetch_assoc($admins_res)) {
+                                        echo "<option value='{$adm['id']}'>" . htmlspecialchars($adm['name']) . " (" . ucfirst($adm['role']) . ")</option>";
+                                    }
+                                    ?>
                                 </select>
                             </div>
                         </div>

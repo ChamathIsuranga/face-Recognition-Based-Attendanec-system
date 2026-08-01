@@ -261,6 +261,11 @@ def recognize():
         # -----------------------------------
         # NEW CHECK-IN
         # -----------------------------------
+        # Determine status (late vs present)
+        # Shift start cutoff is 09:00:00 AM
+        late_time = datetime.strptime("09:00:00", "%H:%M:%S").time()
+        status = "late" if current_time > late_time else "present"
+
         cursor.execute("""
         INSERT INTO attendance(
             employee_id,
@@ -275,9 +280,49 @@ def recognize():
             employee_id,
             today,
             now.strftime("%H:%M:%S"),
-            "present",
+            status,
             device
         ))
+
+        # Create notifications for late check-in
+        if status == "late":
+            # 1. Notify Employee
+            cursor.execute("SELECT id FROM users WHERE employee_code = %s LIMIT 1", (best_employee['employee_code'],))
+            emp_user = cursor.fetchone()
+            if emp_user:
+                emp_user_id = emp_user['id']
+                cursor.execute("""
+                    INSERT INTO notifications (user_id, title, message, link, is_read, created_at)
+                    VALUES (%s, %s, %s, %s, 0, NOW())
+                """, (
+                    emp_user_id,
+                    "Late Attendance",
+                    f"You checked in late today at {now.strftime('%H:%M:%S')}.",
+                    "attendance_history.php"
+                ))
+
+            # 2. Notify Supervisor / Admins
+            cursor.execute("SELECT responsible_admin_id FROM employees WHERE id = %s LIMIT 1", (employee_id,))
+            emp_info = cursor.fetchone()
+            if emp_info:
+                supervisor_id = emp_info['responsible_admin_id']
+                title = "Employee Checked In Late"
+                msg = f"{name} ({best_employee['employee_code']}) checked in late at {now.strftime('%H:%M:%S')}."
+                link = "late_attendance_details.php"
+                if supervisor_id:
+                    cursor.execute("""
+                        INSERT INTO notifications (user_id, title, message, link, is_read, created_at)
+                        VALUES (%s, %s, %s, %s, 0, NOW())
+                    """, (supervisor_id, title, msg, link))
+                else:
+                    # Notify all admins and managers
+                    cursor.execute("SELECT id FROM users WHERE role IN ('admin', 'manager')")
+                    admin_users = cursor.fetchall()
+                    for admin in admin_users:
+                        cursor.execute("""
+                            INSERT INTO notifications (user_id, title, message, link, is_read, created_at)
+                            VALUES (%s, %s, %s, %s, 0, NOW())
+                        """, (admin['id'], title, msg, link))
 
         conn.commit()
         conn.close()

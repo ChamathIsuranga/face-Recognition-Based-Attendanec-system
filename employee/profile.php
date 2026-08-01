@@ -12,11 +12,21 @@ if (!isset($_SESSION['user_id'])) {
 
 $user_id = $_SESSION['user_id'];
 
-// ✅ ONLY USE EXISTING COLUMNS
 $stmt = $conn->prepare("
-    SELECT id, name, email, role, phone, created_at 
-    FROM users 
-    WHERE id = ?
+    SELECT 
+        u.id, 
+        u.name, 
+        u.email, 
+        u.role, 
+        u.phone, 
+        u.created_at, 
+        u.employee_code, 
+        d.department_name, 
+        e.designation
+    FROM users u
+    LEFT JOIN employees e ON u.employee_code = e.employee_code
+    LEFT JOIN departments d ON e.department_id = d.id
+    WHERE u.id = ?
 ");
 
 if (!$stmt) {
@@ -32,7 +42,10 @@ $stmt->bind_result(
     $email,
     $role,
     $phone,
-    $created_at
+    $created_at,
+    $employee_code,
+    $department,
+    $designation
 );
 
 if (!$stmt->fetch()) {
@@ -41,6 +54,10 @@ if (!$stmt->fetch()) {
 }
 
 $stmt->close();
+
+$employee_code = $employee_code ?? 'N/A';
+$department = $department ?? 'N/A';
+$designation = $designation ?? 'N/A';
 ?>
 
 <!DOCTYPE html>
@@ -138,8 +155,18 @@ $stmt->close();
     <div class="info">
 
         <div class="row-item">
-            <span class="label">Employee ID</span>
-            <span class="value"><?php echo $id; ?></span>
+            <span class="label">Emp code</span>
+            <span class="value"><?php echo htmlspecialchars($employee_code); ?></span>
+        </div>
+
+        <div class="row-item">
+            <span class="label">Department</span>
+            <span class="value"><?php echo htmlspecialchars($department); ?></span>
+        </div>
+
+        <div class="row-item">
+            <span class="label">Designation</span>
+            <span class="value"><?php echo htmlspecialchars($designation); ?></span>
         </div>
 
         <div class="row-item">
@@ -154,12 +181,12 @@ $stmt->close();
 
         <div class="row-item">
             <span class="label">Phone</span>
-            <span class="value"><?php echo $phone ?? 'N/A'; ?></span>
+            <span class="value"><?php echo htmlspecialchars($phone ?? 'N/A'); ?></span>
         </div>
 
         <div class="row-item">
             <span class="label">Joined Date</span>
-            <span class="value"><?php echo $created_at ?? 'N/A'; ?></span>
+            <span class="value"><?php echo htmlspecialchars($created_at ?? 'N/A'); ?></span>
         </div>
 
     </div>

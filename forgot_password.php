@@ -17,6 +17,8 @@ if (isset($_POST['submit'])) {
     $query = mysqli_query($conn, "SELECT * FROM users WHERE email='$email'");
 
     if (mysqli_num_rows($query) > 0) {
+        date_default_timezone_set('Asia/Colombo');
+
         $otp = rand(100000, 999999);
         $expiry = date("Y-m-d H:i:s", strtotime("+2 minutes"));
 

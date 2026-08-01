@@ -16,7 +16,7 @@ if (isset($_POST['login'])) {
         $user = mysqli_fetch_assoc($result);
 
         if (password_verify($password, $user['password'])) {
-            if ($user['role'] == "admin" || $user['role'] == "manager") {
+            if ($user['role'] == "admin" || $user['role'] == "manager" || $user['role'] == "supervisor") {
                 session_regenerate_id(true);
                 $_SESSION['user_id'] = $user['id'];
                 $_SESSION['role'] = $user['role'];
@@ -108,6 +108,16 @@ function mysqli_real_escape_index($conn, $data) {
             text-decoration: none;
             font-size: 0.9rem;
         }
+        .footer-links a {
+            color: #6c757d;
+            text-decoration: none;
+            font-size: 0.85rem;
+            transition: 0.2s;
+        }
+
+        .footer-links a:hover {
+            color: var(--secondary-bg);
+        }
         .back-link:hover { color: var(--accent-color); }
     </style>
 </head>
@@ -137,9 +147,15 @@ function mysqli_real_escape_index($conn, $data) {
         <button type="submit" name="login" class="btn btn-login w-100">
             LOGIN TO DASHBOARD
         </button>
+
+        <div class="footer-links text-center mt-4">
+                        <p class="mb-1"><a href="../forgot_password.php">Forgot your password?</a></p>
+                        <hr class="my-3 opacity-25">
+                        <p class="m-0"><a href="../admin/index.php">← Back to Homepage</a></p>
+                    </div>
     </form>
 
-    <a href="../index.php" class="back-link">← Back to Home</a>
+
 </div>
 
 </body>

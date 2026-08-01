@@ -18,6 +18,17 @@ if (isset($_POST['register'])) {
 
     if (mysqli_query($conn, $query)) {
         $success = "Account created successfully! You can now log in.";
+        if ($role == 'employee' || $role == 'supervisor') {
+            $user_id_inserted = mysqli_insert_id($conn);
+            $temp_code = "EMP" . rand(1000, 9999);
+            // Insert into employees
+            mysqli_query($conn, "INSERT INTO employees (employee_code, name, email, face_registered) VALUES ('$temp_code', '$username', '$email', 0)");
+            $emp_id = mysqli_insert_id($conn);
+            // Update users table with the generated employee code
+            mysqli_query($conn, "UPDATE users SET employee_code='$temp_code' WHERE id='$user_id_inserted'");
+            // Initialize leave balance
+            mysqli_query($conn, "INSERT INTO leave_balance (user_id, total_leaves, used_leaves) VALUES ('$emp_id', 20, 0)");
+        }
     } else {
         $error = "Registration failed. Email might already be in use.";
     }
@@ -158,6 +169,7 @@ if (isset($_POST['register'])) {
                                 <option value="employee">Regular Employee</option>
                                 <option value="manager">Manager</option>
                                 <option value="admin">System Admin</option>
+                                <option value="supervisor">Supervisor</option>
                             </select>
                         </div>
 
